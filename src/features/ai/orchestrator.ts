@@ -20,34 +20,42 @@ function parseProjectOutput(raw: string): unknown {
 
 function validateWebsite(files: Array<{path:string;content:string}>) {
   if (!files.some((file) => file.path === "index.html")) throw new Error("The website is missing index.html.");
-  const css = files.find((file) => file.path === "style.css");
-  if (!css) throw new Error("The website is missing its main style.css file.");
+  if (!files.some((file) => file.path === "style.css")) throw new Error("The website is missing its main style.css file.");
   const html = files.find((file) => file.path === "index.html")?.content ?? "";
   if (!/<html[\s>]/i.test(html) || !/<body[\s>]/i.test(html)) {
     throw new Error("The home page must contain a complete HTML document.");
   }
-  if (!/href=["']style\.css["']/i.test(html)) {
+  if (!/href=["'](?:\.\/)?style\.css(?:[?#][^"']*)?["']/i.test(html)) {
     throw new Error("The home page must link to style.css.");
   }
 }
 
-export async function chat(text: string, history: ChatMessage[], forceBuild = false) {
+export async function chat(
+  text: string,
+  history: ChatMessage[],
+  forceBuild = false,
+  signal?: AbortSignal,
+) {
   const provider = (await getPreference("provider") || "openai") as ProviderId;
   const model = await getPreference("model");
   if (!model?.trim()) throw new Error("Choose a model ID in Settings before sending a request.");
   const task = forceBuild ? "website_build" : classifyTask(text);
   if (task !== "website_build") {
+    const recent = history.slice(-16);
+    const last = recent[recent.length - 1];
+    const alreadyIncludesCurrentUser = last?.role === "user" && last.content === text;
+    const messages = alreadyIncludesCurrentUser ? recent : [...recent,{role:"user" as const,content:text}];
     return {text:await requestCompletion(provider,model,[
       {role:"system",content:CHAT_SYSTEM_PROMPT},
-      ...history.slice(-16),
-      {role:"user",content:text},
-    ])};
+      ...messages,
+    ],signal)};
   }
 
+  const request: ChatMessage[] = [{role:"user",content:text}];
   const first = await requestCompletion(provider,model,[
     {role:"system",content:WEBSITE_SYSTEM_PROMPT},
-    {role:"user",content:text},
-  ]);
+    ...request,
+  ],signal);
   let parsed: any;
   let files: Array<{path:string;content:string}>;
   try {
@@ -55,11 +63,12 @@ export async function chat(text: string, history: ChatMessage[], forceBuild = fa
     files = validateProjectFiles(parsed.files);
     validateWebsite(files);
   } catch (firstError) {
+    if (signal?.aborted) throw firstError;
     const reason = firstError instanceof Error ? firstError.message : "Invalid project output.";
     const repaired = await requestCompletion(provider,model,[
       {role:"system",content:WEBSITE_SYSTEM_PROMPT + " Return corrected JSON only. Do not explain."},
       {role:"user",content:"Your previous output failed validation: " + reason + ". Correct the project and return valid JSON with all required files. Original request: " + text},
-    ]);
+    ],signal);
     parsed = parseProjectOutput(repaired);
     files = validateProjectFiles(parsed.files);
     validateWebsite(files);
