@@ -1,0 +1,3 @@
+# Security
+
+API keys use Expo SecureStore and must never be logged, exported, or committed. Provider requests use HTTPS directly from the app. Generated file paths are checked for absolute paths and traversal. Model output is untrusted and must never be executed as native code. Static preview uses WebView with JavaScript disabled. GitHub integration is not enabled until OAuth and explicit remote-change confirmation are implemented. Local content stays on device unless the user submits it to a provider.

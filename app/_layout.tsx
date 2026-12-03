@@ -1,0 +1,2 @@
+import {Stack} from 'expo-router';import {ThemeProvider} from '@/theme/ThemeProvider';import {useEffect,useState} from 'react';import {initializeDatabase} from '@/database/client';import {View,Text} from 'react-native';
+export default function Layout(){const [ready,setReady]=useState(false),[error,setError]=useState('');useEffect(()=>{initializeDatabase().then(()=>setReady(true)).catch(e=>setError(String(e)))},[]);return <ThemeProvider>{error?<View><Text>Database error: {error}</Text></View>:ready?<Stack screenOptions={{headerShown:false}}/>:<View/>}</ThemeProvider>}

@@ -1,0 +1,1 @@
+import React from 'react';import {View,ViewProps} from 'react-native';import {useTheme} from '@/theme/ThemeProvider';export function Screen({children,style,...props}:ViewProps){const {colors}=useTheme();return <View {...props} style={[{flex:1,backgroundColor:colors.background},style]}>{children}</View>}
