@@ -1,1 +1,27 @@
-{"expo":{"name":"Codel AI","slug":"codel-ai","scheme":"codelai","version":"0.1.0","orientation":"default","userInterfaceStyle":"automatic","newArchEnabled":true,"plugins":["expo-router","expo-secure-store","expo-sqlite"],"android":{"package":"com.sujeetpython.codelai","permissions":[]},"ios":{"bundleIdentifier":"com.sujeetpython.codelai","supportsTablet":true},"experiments":{"typedRoutes":true}}}
+{
+  "expo": {
+    "name": "Codel AI",
+    "slug": "codel-ai",
+    "scheme": "codelai",
+    "version": "0.2.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      "expo-sqlite",
+      "expo-document-picker",
+      "expo-image-picker"
+    ],
+    "android": {
+      "package": "com.sujeetpython.codelai",
+      "permissions": []
+    },
+    "ios": {
+      "bundleIdentifier": "com.sujeetpython.codelai",
+      "supportsTablet": true
+    },
+    "experiments": { "typedRoutes": true }
+  }
+}
