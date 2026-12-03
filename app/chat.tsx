@@ -7,7 +7,9 @@ import {createConversation,getMessages,addMessage,updateMessage,recordUsage,getP
 import {chat,CHAT_SYSTEM_PROMPT} from "@/features/ai/orchestrator";
 import {streamCompletion} from "@/features/ai/client";
 import {ProviderId,PROVIDERS,ChatMessage} from "@/features/ai/providers";
-import {classifyTask} from "@/features/ai/taskClassifier";
+import {classifyTask,TaskType} from "@/features/ai/taskClassifier";
+import {selectSkills} from "@/features/skills/selector";
+import {buildSkillInstructions,skillNames} from "@/features/skills/prompt";
 
 export default function Chat(){
   const params=useLocalSearchParams<{id?:string;mode?:string}>();
@@ -17,6 +19,7 @@ export default function Chat(){
   const [input,setInput]=useState("");
   const [busy,setBusy]=useState(false);
   const [modelLabel,setModelLabel]=useState("Choose a model");
+  const [activeSkills,setActiveSkills]=useState<string[]>([]);
   const scroll=useRef<ScrollView>(null);
   const controllerRef=useRef<AbortController|null>(null);
 
@@ -64,10 +67,16 @@ export default function Chat(){
       {role:"user",content:text},
     ];
     const shouldBuild=params.mode==="build"||classifyTask(text)==="website_build";
+    const task:TaskType=shouldBuild?"website_build":classifyTask(text);
+    const skillsEnabled=(await getPreference("skills.enabled"))!=="false";
+    const selectedSkills=selectSkills(text,task,skillsEnabled);
+    const names=skillNames(selectedSkills);
+    const skillContext=buildSkillInstructions(selectedSkills);
+    setActiveSkills(names);
 
     if(shouldBuild){
       try{
-        const result=await chat(text,history,true,controller.signal);
+        const result=await chat(text,history,true,controller.signal,selectedSkills);
         if(controller.signal.aborted)throw new Error("Generation cancelled.");
         const saved=await addMessage(id,"assistant",result.text);
         setItems(current=>[...current,saved]);
@@ -103,7 +112,10 @@ export default function Chat(){
     try{
       assistant=await addMessage(id,"assistant","",{status:"streaming",provider,model});
       setItems(current=>[...current,assistant]);
-      for await(const event of streamCompletion(provider,model,[{role:"system",content:CHAT_SYSTEM_PROMPT},...history],controller.signal)){
+      for await(const event of streamCompletion(provider,model,[
+        {role:"system",content:CHAT_SYSTEM_PROMPT+(skillContext?"\n\n"+skillContext:"")},
+        ...history,
+      ],controller.signal)){
         if(controller.signal.aborted)break;
         if(event.delta){
           responseText+=event.delta;
@@ -140,10 +152,14 @@ export default function Chat(){
       </View>
       <Pressable onPress={()=>router.push("/providers")}><Text style={{color:colors.accent,fontWeight:"700"}}>Model</Text></Pressable>
     </View>
+    {activeSkills.length>0&&<View style={{paddingHorizontal:15,paddingVertical:8,borderBottomWidth:1,borderColor:colors.border}}>
+      <Text style={{color:colors.accent,fontSize:11,fontWeight:"700"}}>AUTO SKILLS APPLIED ({activeSkills.length})</Text>
+      <Text numberOfLines={2} style={{color:colors.muted,fontSize:10,marginTop:3}}>{activeSkills.join(" · ")}</Text>
+    </View>}
     <ScrollView ref={scroll} onContentSizeChange={()=>scroll.current?.scrollToEnd({animated:true})} contentContainerStyle={{padding:15,gap:12,flexGrow:1}}>
       {items.length===0&&<View style={{marginTop:40}}>
         <Text style={{color:colors.text,fontSize:25,fontWeight:"800"}}>What are we building?</Text>
-        <Text style={{color:colors.muted,marginTop:8,lineHeight:22}}>Ask a question, get coding help, or describe a website. Website requests are detected automatically.</Text>
+        <Text style={{color:colors.muted,marginTop:8,lineHeight:22}}>Ask a question, get coding help, or describe a website. Codel AI automatically selects suitable skills for complex tasks.</Text>
       </View>}
       {items.map((message,i)=><View key={message.id||i} style={{alignSelf:message.role==="user"?"flex-end":"stretch",maxWidth:message.role==="user"?"88%":"100%",backgroundColor:message.role==="user"?colors.accent:colors.surface,borderRadius:16,padding:14,borderWidth:message.role==="assistant"?1:0,borderColor:colors.border}}>
         <Text selectable style={{color:message.role==="user"?"#fff":colors.text,lineHeight:22}}>{message.content||" "}</Text>
